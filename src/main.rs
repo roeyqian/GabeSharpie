@@ -1,11 +1,12 @@
 #![windows_subsystem = "windows"]
 
 mod core;
+mod diagnostics;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use chrono::Local;
 use core::config::{BaseConfig, detect_paths, init_or_load_runtime_configs, save_base_config};
 use core::lang::{
@@ -16,22 +17,29 @@ use slint::{ModelRc, SharedString, VecModel};
 
 slint::include_modules!();
 
-fn main() {
+fn main() -> std::process::ExitCode {
+    diagnostics::install_panic_hook();
     if let Err(err) = run() {
-        eprintln!("{err:#}");
+        diagnostics::report_fatal_error(&format!("{err:#}"));
+        return std::process::ExitCode::FAILURE;
     }
+    std::process::ExitCode::SUCCESS
 }
 
 fn run() -> Result<()> {
-    let runtime_configs = init_or_load_runtime_configs()?;
+    let runtime_configs = init_or_load_runtime_configs().context("Failed to initialize configuration")?;
     let base_config_path = runtime_configs.base_path.clone();
     let mut base_config = runtime_configs.base.clone();
     let steam_local_config_path = runtime_configs.steam_path.clone();
-    let paths = detect_paths()?;
-    let store = Rc::new(RefCell::new(AppState::new(paths)?));
-    let ui = MainWindow::new()?;
+    let paths = detect_paths().context("Failed to locate Steam data")?;
+    let store = Rc::new(RefCell::new(
+        AppState::new(paths).context("Failed to load Steam data")?,
+    ));
+    let ui = MainWindow::new().context("Failed to create application window")?;
     apply_base_config_to_window(&ui, &base_config);
-    let language_catalog = Rc::new(RefCell::new(load_or_init_language_catalog()?));
+    let language_catalog = Rc::new(RefCell::new(
+        load_or_init_language_catalog().context("Failed to load language resources")?,
+    ));
     let initial_language = detect_default_language();
     let language = Rc::new(RefCell::new(
         language_catalog.borrow().pack_for(&initial_language),
@@ -310,9 +318,9 @@ fn run() -> Result<()> {
         });
     }
 
-    ui.run()?;
+    ui.run().context("Application event loop failed")?;
     update_base_config_from_window(&ui, &mut base_config);
-    save_base_config(&base_config_path, &base_config)?;
+    save_base_config(&base_config_path, &base_config).context("Failed to save window configuration")?;
     Ok(())
 }
 

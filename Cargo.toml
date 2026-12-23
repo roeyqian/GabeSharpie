@@ -15,6 +15,9 @@ sys-locale = "0.3"
 thiserror = "2"
 toml = "0.9"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
+
 [build-dependencies]
 slint-build = "1"
 winresource = "0.1"

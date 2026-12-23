@@ -51,6 +51,9 @@ cargo run --release
 
 ### 使用提示
 
+- 启动或运行失败时会弹出错误对话框，显示完整原因及日志路径，程序以非零退出码退出。
+- 错误日志追加保存至 `%LOCALAPPDATA%\RoeyQian\GabeSharpie\logs\startup.log`；无法写入时尝试 `%TEMP%\GabeSharpie\startup.log`。两处均失败时，弹窗会显示日志写入错误。
+
 - 建议在 Steam 关闭时再写入数据，降低文件冲突风险。
 - 修改前请确认已做好备份（工具会自动生成 `.bak`，但仍建议额外备份）。
 - 日期格式请使用 `YYYY-MM-DD`（例如 `2026-05-04`）。
@@ -107,6 +110,9 @@ cargo run --release
 - `appinfo.vdf.bak`: backup created before save
 
 ### Usage Notes
+
+- Fatal errors show a native dialog with the full error chain and log location; the process exits with a nonzero status.
+- Errors are appended to `%LOCALAPPDATA%\RoeyQian\GabeSharpie\logs\startup.log`, falling back to `%TEMP%\GabeSharpie\startup.log`. If both locations fail, the dialog reports the log write error.
 
 - Close Steam before writing changes to reduce file lock/conflict risk.
 - Keep your own backup before large edits (the tool creates `.bak`, but extra backup is still recommended).
