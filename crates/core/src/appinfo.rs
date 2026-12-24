@@ -80,9 +80,8 @@ impl AppInfoService {
 
     pub fn undo_from_backup(&mut self) -> Result<()> {
         let backup_path = self.backup_path();
-        fs::copy(&backup_path, &self.path).with_context(|| {
-            format!("failed restoring backup from {}", backup_path.display())
-        })?;
+        fs::copy(&backup_path, &self.path)
+            .with_context(|| format!("failed restoring backup from {}", backup_path.display()))?;
         self.reload()
     }
 
@@ -484,7 +483,7 @@ fn dict_to_text_vdf(node: &Node, tabs: usize) -> Vec<u8> {
                         k.replace('\\', "\\\\"),
                         s.replace('\\', "\\\\")
                     )
-                        .as_bytes(),
+                    .as_bytes(),
                 );
             }
             Node::Int(i) => {
@@ -499,7 +498,6 @@ fn dict_to_text_vdf(node: &Node, tabs: usize) -> Vec<u8> {
 fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
-
 
 fn get_path<'a>(node: &'a Node, path: &[&str]) -> Option<&'a Node> {
     let mut cur = node;
@@ -542,4 +540,3 @@ fn set_path(node: &mut Node, path: &[&str], value: Node) {
         }
     }
 }
-

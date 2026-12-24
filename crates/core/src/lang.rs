@@ -89,8 +89,9 @@ pub fn load_or_init_language_catalog() -> Result<LanguageCatalog> {
     if path.is_file() {
         match fs::read_to_string(&path)
             .with_context(|| format!("failed reading {}", path.display()))
-            .and_then(|raw| toml::from_str::<LanguageCatalog>(&raw).context("invalid lang.toml format"))
-        {
+            .and_then(|raw| {
+                toml::from_str::<LanguageCatalog>(&raw).context("invalid lang.toml format")
+            }) {
             Ok(catalog) => return Ok(catalog),
             Err(_) => {
                 write_language_catalog(&path, &asset_defaults)?;
@@ -123,8 +124,10 @@ fn load_language_catalog_from_assets() -> Result<LanguageCatalog> {
 }
 
 fn read_language_pack_json(path: &PathBuf) -> Result<LanguagePack> {
-    let raw = fs::read_to_string(path).with_context(|| format!("failed reading {}", path.display()))?;
-    serde_json::from_str::<LanguagePack>(&raw).with_context(|| format!("invalid language json {}", path.display()))
+    let raw =
+        fs::read_to_string(path).with_context(|| format!("failed reading {}", path.display()))?;
+    serde_json::from_str::<LanguagePack>(&raw)
+        .with_context(|| format!("invalid language json {}", path.display()))
 }
 
 fn assets_lang_dir() -> Result<PathBuf> {
@@ -146,4 +149,3 @@ fn assets_lang_dir() -> Result<PathBuf> {
 
     anyhow::bail!("cannot find assets/lang directory")
 }
-

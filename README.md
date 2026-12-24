@@ -42,6 +42,29 @@ $env:STEAM_PATH = "D:\Your\Steam\Path"
 cargo run --release
 ```
 
+### 项目结构与构建
+
+项目参照 Newbee Toy 使用两个 crate 的 Cargo workspace，版本和依赖统一定义在根目录 `Cargo.toml`。
+
+| 路径 | 职责 |
+| --- | --- |
+| `crates/app/` | `GabeSharpie.exe` 入口及 Windows 图标资源编译 |
+| `crates/core/src/lib.rs` | 应用启动、界面事件和错误诊断入口 |
+| `crates/core/src/` | Steam 数据读写、配置、语言、应用状态与诊断模块 |
+| `crates/core/gui/` | Slint 界面 |
+| `crates/core/assets/` | 应用图标与语言 JSON 文件 |
+| `crates/core/build.rs` | Slint 界面编译 |
+
+在仓库根目录执行 `cargo run --release` 或 `cargo build --release`，输出仍为 `target/release/GabeSharpie.exe`。也可使用 `cargo run -p app --release` 单独指定入口 crate。
+
+分发时，将 `crates/core/assets/lang/` 复制到可执行文件旁的 `assets/lang/`。开发时仍支持从 core crate 的资源目录读取语言文件；已有的 `lang.toml` 位于可执行文件旁，加载行为保持不变。
+
+```powershell
+cargo fmt --all -- --check
+cargo check --workspace --all-targets --locked
+cargo test --workspace --locked
+```
+
 ### 配置与数据文件
 
 - `config/base.toml`：窗口尺寸、位置、分栏宽度等界面配置（位于可执行文件旁）
@@ -100,6 +123,29 @@ If Steam is not installed in the default path `C:\Program Files (x86)\Steam`, se
 ```powershell
 $env:STEAM_PATH = "D:\Your\Steam\Path"
 cargo run --release
+```
+
+### Project Structure and Build
+
+Following Newbee Toy, the project uses a Cargo workspace with two crates. Versions and dependencies are defined in the root `Cargo.toml`.
+
+| Path | Responsibility |
+| --- | --- |
+| `crates/app/` | `GabeSharpie.exe` entry point and Windows icon resource compilation |
+| `crates/core/src/lib.rs` | Application startup, UI events, and diagnostic entry point |
+| `crates/core/src/` | Steam data, configuration, localization, state, and diagnostics |
+| `crates/core/gui/` | Slint interface |
+| `crates/core/assets/` | Application icons and language JSON files |
+| `crates/core/build.rs` | Slint interface compilation |
+
+Run `cargo run --release` or `cargo build --release` from the workspace root. The output remains `target/release/GabeSharpie.exe`. Use `cargo run -p app --release` to select the entry crate explicitly.
+
+For distribution, copy `crates/core/assets/lang/` to `assets/lang/` beside the executable. Development builds can still read languages from the core crate's assets directory. The existing `lang.toml` remains beside the executable and is loaded as before.
+
+```powershell
+cargo fmt --all -- --check
+cargo check --workspace --all-targets --locked
+cargo test --workspace --locked
 ```
 
 ### Configuration and Data Files

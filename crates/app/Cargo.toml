@@ -1,0 +1,14 @@
+[package]
+name = "app"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "GabeSharpie"
+path = "src/main.rs"
+
+[dependencies]
+gabesharpiecore.workspace = true
+
+[build-dependencies]
+winresource.workspace = true

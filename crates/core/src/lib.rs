@@ -1,33 +1,36 @@
-#![windows_subsystem = "windows"]
-
-mod core;
+mod appinfo;
+mod config;
 mod diagnostics;
+mod lang;
+mod state;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use anyhow::{Context, Result};
 use chrono::Local;
-use core::config::{BaseConfig, detect_paths, init_or_load_runtime_configs, save_base_config};
-use core::lang::{
+use config::{BaseConfig, detect_paths, init_or_load_runtime_configs, save_base_config};
+use lang::{
     LanguagePack, detect_default_language, load_or_init_language_catalog, normalize_language_code,
 };
-use core::state::{AppForm, AppRow, AppState};
 use slint::{ModelRc, SharedString, VecModel};
+use state::{AppForm, AppRow, AppState};
 
 slint::include_modules!();
 
-fn main() -> std::process::ExitCode {
+/// Runs the application with panic reporting and fatal-error diagnostics.
+pub fn run() -> std::process::ExitCode {
     diagnostics::install_panic_hook();
-    if let Err(err) = run() {
+    if let Err(err) = run_application() {
         diagnostics::report_fatal_error(&format!("{err:#}"));
         return std::process::ExitCode::FAILURE;
     }
     std::process::ExitCode::SUCCESS
 }
 
-fn run() -> Result<()> {
-    let runtime_configs = init_or_load_runtime_configs().context("Failed to initialize configuration")?;
+fn run_application() -> Result<()> {
+    let runtime_configs =
+        init_or_load_runtime_configs().context("Failed to initialize configuration")?;
     let base_config_path = runtime_configs.base_path.clone();
     let mut base_config = runtime_configs.base.clone();
     let steam_local_config_path = runtime_configs.steam_path.clone();
@@ -214,7 +217,11 @@ fn run() -> Result<()> {
                     }
                     push_log(&ui, &logs, &lang.status_undo_completed);
                 }
-                Err(err) => push_log(&ui, &logs, &format!("{}{}", lang.status_undo_failed_prefix, err)),
+                Err(err) => push_log(
+                    &ui,
+                    &logs,
+                    &format!("{}{}", lang.status_undo_failed_prefix, err),
+                ),
             }
         });
     }
@@ -320,7 +327,8 @@ fn run() -> Result<()> {
 
     ui.run().context("Application event loop failed")?;
     update_base_config_from_window(&ui, &mut base_config);
-    save_base_config(&base_config_path, &base_config).context("Failed to save window configuration")?;
+    save_base_config(&base_config_path, &base_config)
+        .context("Failed to save window configuration")?;
     Ok(())
 }
 
@@ -419,7 +427,6 @@ fn filter_rows_by_query_and_category(store: &AppState, query: &str, category: i3
         })
         .collect()
 }
-
 
 fn push_log(ui: &MainWindow, logs: &Rc<RefCell<Vec<SharedString>>>, message: &str) {
     let mut logs_ref = logs.borrow_mut();

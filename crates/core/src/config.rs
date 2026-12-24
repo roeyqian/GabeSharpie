@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use crate::core::appinfo::Node;
+use crate::appinfo::Node;
 
 #[derive(Clone, Debug)]
 pub struct AppPaths {
@@ -128,7 +128,8 @@ pub fn save_local_config(path: &Path, apps: Vec<LocalAppEntry>) -> Result<()> {
 }
 
 pub fn load_local_config(path: &Path) -> Result<LocalConfig> {
-    let content = fs::read_to_string(path).with_context(|| format!("failed reading {}", path.display()))?;
+    let content =
+        fs::read_to_string(path).with_context(|| format!("failed reading {}", path.display()))?;
     toml::from_str(&content).context("invalid steam.toml format")
 }
 
@@ -156,8 +157,9 @@ fn load_or_reset_steam_config(path: &Path) -> Result<LocalConfig> {
     if path.is_file() {
         match fs::read_to_string(path)
             .with_context(|| format!("failed reading {}", path.display()))
-            .and_then(|raw| toml::from_str::<LocalConfig>(&raw).context("invalid steam.toml format"))
-        {
+            .and_then(|raw| {
+                toml::from_str::<LocalConfig>(&raw).context("invalid steam.toml format")
+            }) {
             Ok(cfg) => return Ok(cfg),
             Err(_) => {
                 let defaults = LocalConfig::default();
@@ -174,4 +176,3 @@ fn load_or_reset_steam_config(path: &Path) -> Result<LocalConfig> {
     fs::write(path, content).with_context(|| format!("failed writing {}", path.display()))?;
     Ok(defaults)
 }
-

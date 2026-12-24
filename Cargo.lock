@@ -3,25 +3,6 @@
 version = 4
 
 [[package]]
-name = "GabeSharpie"
-version = "1.1.0"
-dependencies = [
- "anyhow",
- "chrono",
- "dirs",
- "serde",
- "serde_json",
- "sha1",
- "slint",
- "slint-build",
- "sys-locale",
- "thiserror 2.0.18",
- "toml 0.9.12+spec-1.1.0",
- "windows-sys 0.61.2",
- "winresource",
-]
-
-[[package]]
 name = "ab_glyph"
 version = "0.2.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -234,6 +215,14 @@ name = "anyhow"
 version = "1.0.102"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f202df86484c868dbad7eaa557ef785d5c66295e41b460ef922eca0723b842c"
+
+[[package]]
+name = "app"
+version = "1.1.0"
+dependencies = [
+ "core",
+ "winresource",
+]
 
 [[package]]
 name = "arbitrary"
@@ -882,6 +871,24 @@ dependencies = [
  "objc2-foundation 0.2.2",
  "smithay-clipboard",
  "x11-clipboard",
+]
+
+[[package]]
+name = "core"
+version = "1.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "dirs",
+ "serde",
+ "serde_json",
+ "sha1",
+ "slint",
+ "slint-build",
+ "sys-locale",
+ "thiserror 2.0.18",
+ "toml 0.9.12+spec-1.1.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

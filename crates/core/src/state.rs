@@ -6,10 +6,8 @@ use anyhow::{Context, Result};
 use chrono::{Datelike, NaiveDate, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::core::appinfo::{AppInfoService, Node};
-use crate::core::config::{
-    AppPaths, LocalAppEntry, load_local_config, save_local_config,
-};
+use crate::appinfo::{AppInfoService, Node};
+use crate::config::{AppPaths, LocalAppEntry, load_local_config, save_local_config};
 
 #[derive(Clone, Debug)]
 pub struct AppRow {
@@ -153,7 +151,11 @@ impl AppState {
         )?;
 
         if let Some(original) = parse_date_to_unix_opt(&form.original_release) {
-            appinfo.set_int_path(appid, &["appinfo", "common", "original_release_date"], original)?;
+            appinfo.set_int_path(
+                appid,
+                &["appinfo", "common", "original_release_date"],
+                original,
+            )?;
         }
         if let Some(steam) = parse_date_to_unix_opt(&form.steam_release) {
             appinfo.set_int_path(appid, &["appinfo", "common", "steam_release_date"], steam)?;
@@ -255,8 +257,9 @@ impl AppState {
             self.persisted = HashMap::new();
             return Ok(());
         }
-        let content = fs::read_to_string(&self.paths.modifications_path)
-            .with_context(|| format!("failed reading {}", self.paths.modifications_path.display()))?;
+        let content = fs::read_to_string(&self.paths.modifications_path).with_context(|| {
+            format!("failed reading {}", self.paths.modifications_path.display())
+        })?;
         self.persisted = serde_json::from_str(&content).unwrap_or_default();
 
         let appinfo = &mut self.appinfo_service.appinfo;
@@ -293,4 +296,3 @@ fn format_date(ts: u32) -> String {
         "1970-01-01".to_string()
     }
 }
-
