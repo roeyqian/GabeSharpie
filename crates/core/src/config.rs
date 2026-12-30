@@ -71,13 +71,19 @@ pub fn detect_paths() -> Result<AppPaths> {
     let steam_path = std::env::var("STEAM_PATH")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from(r"C:\Program Files (x86)\Steam"));
-    let appinfo_path = steam_path.join("appcache").join("appinfo.vdf");
-    if !appinfo_path.is_file() {
+    let cache = steam_path.join("appcache");
+    let appinfo_path = if cache.join("appinfo").is_dir()
+        && crate::appinfo::has_shards(&cache.join("appinfo"))?
+    {
+        cache.join("appinfo")
+    } else if cache.join("appinfo.vdf").is_file() {
+        cache.join("appinfo.vdf")
+    } else {
         bail!(
-            "cannot find appinfo.vdf at {} (set STEAM_PATH env var to your Steam directory)",
-            appinfo_path.display()
+            "cannot find appinfo/appinfo_XX.vdf or appinfo.vdf in {} (set STEAM_PATH to your Steam directory)",
+            cache.display()
         );
-    }
+    };
 
     let base = dirs::data_local_dir()
         .unwrap_or_else(|| PathBuf::from("."))

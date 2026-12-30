@@ -7,7 +7,7 @@
 
 ## 项目简介
 
-`GabeSharpie` 是使用 Rust + Slint 构建的 Windows 桌面工具，用于查看和编辑本地 Steam `appcache/appinfo.vdf` 中的应用元数据。界面支持简体中文和英文，默认根据系统语言选择。
+`GabeSharpie` 是使用 Rust + Slint 构建的 Windows 桌面工具，用于查看和编辑本地 Steam AppInfo 缓存中的应用元数据。界面支持简体中文和英文，默认根据系统语言选择。
 
 ## 已实现功能
 
@@ -15,7 +15,7 @@
 | --- | --- |
 | 应用浏览 | 按名称搜索，按所有 / 程序 / 扩展包筛选 |
 | 元数据编辑 | 编辑名称、排序标题、开发者、发行商、原始发行日期和 Steam 发行日期；实时更新内存并标记修改 |
-| Steam 读写 | 从 Steam 重新加载数据，将修改写回 `appinfo.vdf` |
+| Steam 读写 | 从 Steam 重新加载数据，将修改写回 AppInfo 缓存 |
 | 本地快照 | 保存当前完整列表及元数据，按应用 ID 将快照应用到内存 |
 | 备份与恢复 | 每次写回前创建 `.bak`，通过撤销操作恢复该备份 |
 | 修改记录 | 保存到 Steam 时写入 `modifications.json`，下次启动时重新应用记录 |
@@ -26,7 +26,7 @@
 
 - Windows。
 - Rust 工具链，包含 `cargo`，支持 Rust 2024 edition。
-- 本地 Steam 客户端，且存在 `appcache/appinfo.vdf`。
+- 本地 Steam 客户端，存在 v42 分片（优先）或 v40/v41 单文件缓存。
 
 在仓库根目录执行：
 
@@ -70,7 +70,9 @@ cargo test --workspace --locked
 | `lang.toml` | 中英文语言目录，从 JSON 资源初始化 |
 | `assets/lang/en.json`、`assets/lang/zh.json` | 启动时读取的语言默认值 |
 | `%LOCALAPPDATA%\RoeyQian\GabeSharpie\modifications.json` | 保存到 Steam 时写入的原始 / 修改后元数据记录，启动时重新应用 |
-| `<Steam目录>\appcache\appinfo.vdf` | Steam 应用元数据源文件 |
+| `<Steam目录>\appcache\appinfo\appinfo_XX.vdf` | v42 分片，XX 为十六进制编号 |
+| `<Steam目录>\appcache\appinfo\GabeSharpie.v42.bak` | 最近一次有实际变化的分片备份。撤销时若分片已被其他程序更新，工具会停止恢复 |
+| `<Steam目录>\appcache\appinfo.vdf` | v40/v41 单文件缓存 |
 | `<Steam目录>\appcache\appinfo.vdf.bak` | 最近一次保存前的备份 |
 | `%LOCALAPPDATA%\RoeyQian\GabeSharpie\logs\startup.log` | 追加写入的致命错误日志 |
 | `%TEMP%\GabeSharpie\startup.log` | 主日志位置不可写时的备用日志 |
@@ -100,7 +102,7 @@ cargo test --workspace --locked
 
 ### 备份和修改记录
 
-- `.bak` 每次保存都会覆盖，只保留最近一次保存前的文件；重要原始文件请另行备份。
+- `.bak` 只保留一次备份；重要原始文件请另行备份。v42 只写入有变化的分片，若快照修改了类型、发布状态等索引字段，程序会拒绝写入。
 - `撤销修改` 会恢复整个备份文件，重新加载数据，并清空修改标记和修改记录，不是逐字段撤销。
 - 实时表单编辑和加载快照只更新内存，不会立即写入 `modifications.json`；关闭前请保存到本地或 Steam。
 - 启动会重新应用已有修改记录；`从Steam加载` 重新读取磁盘数据，但不会清空既有修改标记和记录。
@@ -109,12 +111,12 @@ cargo test --workspace --locked
 
 | 问题 | 处理方法 |
 | --- | --- |
-| 找不到 `appinfo.vdf` | 确认 Steam 已生成该文件，将 `STEAM_PATH` 指向 Steam 根目录 |
+| 找不到 AppInfo 缓存 | 确认 Steam 已生成分片或旧版单文件，将 `STEAM_PATH` 指向 Steam 根目录 |
 | 找不到语言资源 | 确认可执行文件旁存在 `assets/lang/en.json` 和 `assets/lang/zh.json` |
 | 加载快照后内容异常 | 先 `从Steam加载`，再 `从本地加载`；核对应用 ID 和快照的新旧程度，确认后再写回 |
 | 保存失败 | 关闭 Steam，检查文件写权限和磁盘空间 |
 | 日期未生效 | 使用有效的 `YYYY-MM-DD` 日期 |
-| 撤销失败 | 确认 Steam 文件旁存在可读的 `appinfo.vdf.bak` |
+| 撤销失败 | 退出 Steam，确认对应版本的备份存在，且目标分片未被其他程序更新 |
 | 启动或运行中出现致命错误 | 查看弹窗中的完整错误和日志路径；程序以非零状态退出。若两处日志都无法写入，弹窗会报告写入错误 |
 
 ## 许可证

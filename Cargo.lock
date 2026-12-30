@@ -879,6 +879,7 @@ version = "1.1.0"
 dependencies = [
  "anyhow",
  "chrono",
+ "crc32fast",
  "dirs",
  "serde",
  "serde_json",
@@ -886,6 +887,7 @@ dependencies = [
  "slint",
  "slint-build",
  "sys-locale",
+ "tempfile",
  "thiserror 2.0.18",
  "toml 0.9.12+spec-1.1.0",
  "windows-sys 0.61.2",

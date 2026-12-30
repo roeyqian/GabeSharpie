@@ -49,7 +49,9 @@ Paths below are relative to `crates/core/`.
 
 #### Build and Run
 
-Use Windows with the Rust toolchain and `cargo` installed, plus a local Steam installation containing `appcache/appinfo.vdf`. Run commands from the workspace root.
+Use Windows with the Rust toolchain and `cargo` installed. Gabe Sharpie detects Steam's v42 shards (`appcache/appinfo/appinfo_XX.vdf`) first, then the legacy v40/v41 `appcache/appinfo.vdf`. Run commands from the workspace root.
+
+Exit Steam before saving or undoing. For v42, only changed shards are replaced. `appcache/appinfo/GabeSharpie.v42.bak` stores the previous contents of those shards for one undo. If Steam has updated a target shard, the operation stops to protect its changes. Imports that alter indexed fields such as app type or release state are rejected.
 
 ```powershell
 cargo run --release

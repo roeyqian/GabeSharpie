@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 use thiserror::Error;
 
+mod shard;
+pub use shard::has_shards;
+
 pub const APPINFO_29: u64 = 0x107564429;
 pub const APPINFO_28: u64 = 0x107564428;
 
@@ -23,7 +26,7 @@ pub enum AppInfoError {
     InvalidFormat,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", content = "value")]
 pub enum Node {
     Dict(Vec<(String, Node)>),
@@ -55,22 +58,39 @@ pub struct AppEntry {
 
 pub struct AppInfoService {
     path: PathBuf,
+    shards: Option<shard::Cache>,
     pub appinfo: AppInfo,
 }
 
 impl AppInfoService {
     pub fn load(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref().to_path_buf();
-        let appinfo = AppInfo::load(&path)?;
-        Ok(Self { path, appinfo })
+        let (appinfo, shards) = if path.is_dir() {
+            let (info, cache) = shard::Cache::load(&path)?;
+            (info, Some(cache))
+        } else {
+            (AppInfo::load(&path)?, None)
+        };
+        Ok(Self {
+            path,
+            appinfo,
+            shards,
+        })
     }
 
     pub fn reload(&mut self) -> Result<()> {
-        self.appinfo = AppInfo::load(&self.path)?;
+        *self = Self::load(&self.path)?;
         Ok(())
     }
 
     pub fn save_modified_apps(&mut self, modified_ids: &[u32]) -> Result<()> {
+        if modified_ids.is_empty() {
+            return Ok(());
+        }
+        self.check_steam_closed()?;
+        if let Some(cache) = &mut self.shards {
+            return cache.save(&self.path, &self.appinfo.apps, modified_ids);
+        }
         self.create_backup()?;
         for id in modified_ids {
             self.appinfo.update_app(*id)?;
@@ -79,6 +99,11 @@ impl AppInfoService {
     }
 
     pub fn undo_from_backup(&mut self) -> Result<()> {
+        self.check_steam_closed()?;
+        if self.shards.is_some() {
+            shard::undo(&self.path)?;
+            return self.reload();
+        }
         let backup_path = self.backup_path();
         fs::copy(&backup_path, &self.path)
             .with_context(|| format!("failed restoring backup from {}", backup_path.display()))?;
@@ -92,11 +117,36 @@ impl AppInfoService {
         Ok(())
     }
 
+    fn check_steam_closed(&self) -> Result<()> {
+        #[cfg(windows)]
+        if let Some(root) = self.path.parent().and_then(Path::parent)
+            && root.join("steam.exe").is_file()
+        {
+            use std::os::windows::process::CommandExt;
+            let system = std::env::var_os("SystemRoot").context("missing SystemRoot")?;
+            let output =
+                std::process::Command::new(PathBuf::from(system).join("System32/tasklist.exe"))
+                    .args(["/FI", "IMAGENAME eq steam.exe", "/FO", "CSV", "/NH"])
+                    .creation_flags(0x08000000) // CREATE_NO_WINDOW
+                    .output()
+                    .context("unable to check Steam process")?;
+            anyhow::ensure!(output.status.success(), "unable to check Steam process");
+            anyhow::ensure!(
+                !String::from_utf8_lossy(&output.stdout)
+                    .to_ascii_lowercase()
+                    .contains("\"steam.exe\""),
+                "Exit Steam before saving or restoring AppInfo"
+            );
+        }
+        Ok(())
+    }
+
     fn backup_path(&self) -> PathBuf {
         Path::new(&format!("{}.bak", self.path.to_string_lossy())).to_path_buf()
     }
 }
 
+#[derive(Default)]
 pub struct AppInfo {
     path: PathBuf,
     data: Vec<u8>,
@@ -264,13 +314,18 @@ impl AppInfo {
     }
 
     fn parse_subsections(&mut self) -> Result<Node> {
+        self.parse_dict(0)
+    }
+
+    fn parse_dict(&mut self, depth: usize) -> Result<Node> {
+        anyhow::ensure!(depth < 128, "VDF nesting too deep");
         let mut dict = Vec::<(String, Node)>::new();
         loop {
             let value_type = self.read_byte()?;
             if value_type == SECTION_END {
                 break;
             }
-            let key = if self.version == APPINFO_29 {
+            let key = if self.version != APPINFO_28 {
                 let idx = self.read_u32()? as usize;
                 self.string_pool
                     .get(idx)
@@ -280,7 +335,7 @@ impl AppInfo {
                 self.read_string()?
             };
             let value = match value_type {
-                TYPE_DICT => self.parse_subsections()?,
+                TYPE_DICT => self.parse_dict(depth + 1)?,
                 TYPE_STRING => Node::Str(self.read_string()?),
                 TYPE_INT32 => Node::Int(self.read_u32()?),
                 _ => return Err(AppInfoError::InvalidFormat.into()),
@@ -299,7 +354,7 @@ impl AppInfo {
             let encoded_key = if self.version == APPINFO_28 {
                 encode_string(key)
             } else {
-                self.encode_key_appinfo29(key)?
+                self.encode_pooled_key(key)?
             };
             match value {
                 Node::Dict(_) => {
@@ -323,7 +378,7 @@ impl AppInfo {
         Ok(out)
     }
 
-    fn encode_key_appinfo29(&mut self, key: &str) -> Result<Vec<u8>> {
+    fn encode_pooled_key(&mut self, key: &str) -> Result<Vec<u8>> {
         if let Some(index) = self.string_pool.iter().position(|s| s == key) {
             return Ok((index as u32).to_le_bytes().to_vec());
         }
@@ -497,6 +552,41 @@ fn dict_to_text_vdf(node: &Node, tabs: usize) -> Vec<u8> {
 
 fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+#[cfg(test)]
+#[test]
+fn legacy_round_trip() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let path = tmp.path().join("appinfo.vdf");
+    for version in [APPINFO_28, APPINFO_29] {
+        let mut bytes = version.to_le_bytes().to_vec();
+        if version == APPINFO_29 {
+            bytes.extend(89u64.to_le_bytes());
+        }
+        bytes.extend(42u32.to_le_bytes());
+        bytes.extend(61u32.to_le_bytes());
+        bytes.extend([0; 60]);
+        bytes.push(SECTION_END);
+        bytes.extend([0; 4]);
+        if version == APPINFO_29 {
+            bytes.extend([0; 4]);
+        }
+        fs::write(&path, &bytes)?;
+        let mut service = AppInfoService::load(&path)?;
+        service
+            .appinfo
+            .set_string_path(42, &["name"], "Game".into())?;
+        service.save_modified_apps(&[42])?;
+        service.reload()?;
+        assert_eq!(
+            service.appinfo.get_string_path(42, &["name"]).as_deref(),
+            Some("Game")
+        );
+        service.undo_from_backup()?;
+        assert_eq!(fs::read(&path)?, bytes);
+    }
+    Ok(())
 }
 
 fn get_path<'a>(node: &'a Node, path: &[&str]) -> Option<&'a Node> {

@@ -9,6 +9,8 @@ name = "gabesharpiecore"
 [dependencies]
 anyhow.workspace = true
 chrono.workspace = true
+crc32fast.workspace = true
+tempfile.workspace = true
 dirs.workspace = true
 serde.workspace = true
 serde_json.workspace = true

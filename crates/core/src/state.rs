@@ -59,6 +59,8 @@ impl AppState {
 
     pub fn reload(&mut self) -> Result<()> {
         self.appinfo_service.reload()?;
+        self.modified_ids
+            .retain(|id| self.appinfo_service.appinfo.apps.contains_key(id));
         self.populate_rows();
         Ok(())
     }
@@ -264,11 +266,11 @@ impl AppState {
 
         let appinfo = &mut self.appinfo_service.appinfo;
         for (key, entry) in &self.persisted {
-            if let Ok(id) = key.parse::<u32>() {
+            if let Ok(id) = key.parse::<u32>()
+                && let Some(app) = appinfo.apps.get_mut(&id)
+            {
                 self.modified_ids.insert(id);
-                if let Some(app) = appinfo.apps.get_mut(&id) {
-                    app.sections = entry.modified.clone();
-                }
+                app.sections = entry.modified.clone();
             }
         }
         Ok(())
