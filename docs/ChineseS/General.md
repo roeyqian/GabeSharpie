@@ -61,7 +61,7 @@ cargo test --workspace --locked
 
 ## 运行时文件
 
-下表中的相对路径以可执行文件所在目录为基准；Steam 文件和用户数据目录单独标注。
+`config/` 和 `backups/` 位于 `%LOCALAPPDATA%\RoeyQian\GabeSharpie\` 下，备份按 Steam 缓存路径的哈希值分目录存放。`lang.toml` 和 `assets/` 仍在可执行文件旁。新位置缺少相应文件时，启动会复制旧配置，撤销会复制 Steam 目录中的旧备份，均保留原文件。
 
 | 路径 | 用途 |
 | --- | --- |
@@ -71,9 +71,9 @@ cargo test --workspace --locked
 | `assets/lang/en.json`、`assets/lang/zh.json` | 启动时读取的语言默认值 |
 | `%LOCALAPPDATA%\RoeyQian\GabeSharpie\modifications.json` | 保存到 Steam 时写入的原始 / 修改后元数据记录，启动时重新应用 |
 | `<Steam目录>\appcache\appinfo\appinfo_XX.vdf` | v42 分片，XX 为十六进制编号 |
-| `<Steam目录>\appcache\appinfo\GabeSharpie.v42.bak` | 最近一次有实际变化的分片备份。撤销时若分片已被其他程序更新，工具会停止恢复 |
+| `backups/<hash>/GabeSharpie.v42.bak` | 最近一次有实际变化的分片备份。撤销时若分片已被其他程序更新，工具会停止恢复 |
 | `<Steam目录>\appcache\appinfo.vdf` | v40/v41 单文件缓存 |
-| `<Steam目录>\appcache\appinfo.vdf.bak` | 最近一次保存前的备份 |
+| `backups/<hash>/appinfo.vdf.bak` | 最近一次保存前的备份 |
 | `%LOCALAPPDATA%\RoeyQian\GabeSharpie\logs\startup.log` | 追加写入的致命错误日志 |
 | `%TEMP%\GabeSharpie\startup.log` | 主日志位置不可写时的备用日志 |
 

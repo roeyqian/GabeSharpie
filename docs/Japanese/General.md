@@ -61,7 +61,7 @@ cargo test --workspace --locked
 
 ## 実行時ファイル
 
-相対パスの基準は実行ファイルのディレクトリです。Steam とユーザーデータの保存先は別途示しています。
+`config/` と `backups/` は `%LOCALAPPDATA%\RoeyQian\GabeSharpie\` 配下にあります。バックアップは Steam キャッシュのパスのハッシュごとに分かれます。`lang.toml` と `assets/` は実行ファイルの隣にあります。新しい保存先にファイルがない場合、設定は起動時に、バックアップは復元時に旧保存先からコピーし、元のファイルは残します。
 
 | パス | 用途 |
 | --- | --- |
@@ -71,7 +71,7 @@ cargo test --workspace --locked
 | `assets/lang/en.json`、`assets/lang/zh.json` | 起動時に読む言語の既定値 |
 | `%LOCALAPPDATA%\RoeyQian\GabeSharpie\modifications.json` | Steam への保存時に記録する変更前後のメタデータ。起動時に再適用 |
 | `<Steamディレクトリ>\appcache\appinfo.vdf` | Steam メタデータの元ファイル |
-| `<Steamディレクトリ>\appcache\appinfo.vdf.bak` | 直近の保存前のバックアップ |
+| `backups/<hash>/appinfo.vdf.bak`、`backups/<hash>/GabeSharpie.v42.bak` | 直近の保存前のバックアップ |
 | `%LOCALAPPDATA%\RoeyQian\GabeSharpie\logs\startup.log` | 致命的エラーを追記するログ |
 | `%TEMP%\GabeSharpie\startup.log` | 通常のログに書き込めない場合の代替先 |
 
@@ -114,7 +114,7 @@ cargo test --workspace --locked
 | スナップショット適用結果が不自然 | `Load from Steam`、`Load from Local` の順に実行し、ID とスナップショットの古さを確認してから保存 |
 | 保存に失敗する | Steam を終了し、書き込み権限と空き容量を確認 |
 | 日付が反映されない | 有効な `YYYY-MM-DD` 形式の日付を入力 |
-| 復元に失敗する | Steam の元ファイルの隣に読み取り可能な `appinfo.vdf.bak` があるか確認 |
+| 復元に失敗する | Local AppData の `backups/` 内に対応するバックアップがあるか確認 |
 | 起動時や実行時の致命的エラー | ダイアログのエラー詳細とログの場所を確認。終了コードは非ゼロです。両方のログに書き込めない場合は、そのエラーも表示します |
 
 ## ライセンス

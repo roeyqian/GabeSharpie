@@ -3,12 +3,14 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
+use sha1::{Digest, Sha1};
 
 use crate::appinfo::Node;
 
 #[derive(Clone, Debug)]
 pub struct AppPaths {
     pub appinfo_path: PathBuf,
+    pub backup_dir: PathBuf,
     pub modifications_path: PathBuf,
 }
 
@@ -67,6 +69,37 @@ pub struct RuntimeConfigPaths {
     pub steam_path: PathBuf,
 }
 
+fn data_dir() -> Result<PathBuf> {
+    Ok(dirs::data_local_dir()
+        .context("cannot locate local application data directory")?
+        .join("RoeyQian")
+        .join("GabeSharpie"))
+}
+
+fn backup_dir(base: &Path, cache: &Path) -> Result<PathBuf> {
+    let cache = cache.canonicalize()?;
+    let id = Sha1::digest(cache.as_os_str().as_encoded_bytes());
+    Ok(base.join("backups").join(format!("{id:x}")))
+}
+
+// Publish only complete copies and never replace a file created by another instance.
+pub fn import_if_missing(source: &Path, destination: &Path) -> Result<()> {
+    if destination.try_exists()? || !source.try_exists()? {
+        return Ok(());
+    }
+    let parent = destination
+        .parent()
+        .context("missing destination directory")?;
+    fs::create_dir_all(parent)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+    std::io::copy(&mut fs::File::open(source)?, &mut tmp)?;
+    match tmp.persist_noclobber(destination) {
+        Ok(_) => Ok(()),
+        Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
 pub fn detect_paths() -> Result<AppPaths> {
     let steam_path = std::env::var("STEAM_PATH")
         .map(PathBuf::from)
@@ -85,26 +118,34 @@ pub fn detect_paths() -> Result<AppPaths> {
         );
     };
 
-    let base = dirs::data_local_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("RoeyQian")
-        .join("GabeSharpie");
+    let base = data_dir()?;
     fs::create_dir_all(&base).with_context(|| format!("failed creating {}", base.display()))?;
     let modifications_path = base.join("modifications.json");
 
     Ok(AppPaths {
         appinfo_path,
+        backup_dir: backup_dir(&base, &cache)?,
         modifications_path,
     })
 }
 
 pub fn init_or_load_runtime_configs() -> Result<RuntimeConfigPaths> {
-    let config_dir = config_dir_path();
-    fs::create_dir_all(&config_dir)
+    let exe = std::env::current_exe()?;
+    let old_dir = exe
+        .parent()
+        .context("missing executable directory")?
+        .join("config");
+    init_configs(&data_dir()?.join("config"), &old_dir)
+}
+
+fn init_configs(config_dir: &Path, old_dir: &Path) -> Result<RuntimeConfigPaths> {
+    fs::create_dir_all(config_dir)
         .with_context(|| format!("failed creating {}", config_dir.display()))?;
 
     let base_path = config_dir.join("base.toml");
     let steam_path = config_dir.join("steam.toml");
+    import_if_missing(&old_dir.join("base.toml"), &base_path)?;
+    import_if_missing(&old_dir.join("steam.toml"), &steam_path)?;
     let base = load_or_reset_base_config(&base_path)?;
     load_or_reset_steam_config(&steam_path)?;
 
@@ -113,13 +154,6 @@ pub fn init_or_load_runtime_configs() -> Result<RuntimeConfigPaths> {
         base,
         steam_path,
     })
-}
-
-pub fn config_dir_path() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|parent| parent.join("config")))
-        .unwrap_or_else(|| PathBuf::from("config"))
 }
 
 pub fn save_base_config(path: &Path, base: &BaseConfig) -> Result<()> {
@@ -157,6 +191,30 @@ fn load_or_reset_base_config(path: &Path) -> Result<BaseConfig> {
     let defaults = BaseConfig::default();
     save_base_config(path, &defaults)?;
     Ok(defaults)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn configs_migrate_once_and_backups_are_isolated() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let old = tmp.path().join("exe/config");
+        let new = tmp.path().join("data/config");
+        fs::create_dir_all(&old)?;
+        fs::write(old.join("base.toml"), "window_x = 123")?;
+        let snapshot = "version = 1\napps = []\n# imported";
+        fs::write(old.join("steam.toml"), snapshot)?;
+        let cfg = init_configs(&new, &old)?;
+        assert_eq!(cfg.base.window_x, 123);
+        assert_eq!(fs::read_to_string(cfg.steam_path)?, snapshot);
+        fs::write(cfg.base_path, "window_x = 456")?;
+        assert_eq!(init_configs(&new, &old)?.base.window_x, 456);
+        assert_eq!(fs::read_to_string(old.join("base.toml"))?, "window_x = 123");
+        assert_ne!(backup_dir(tmp.path(), &old)?, backup_dir(tmp.path(), &new)?);
+        Ok(())
+    }
 }
 
 fn load_or_reset_steam_config(path: &Path) -> Result<LocalConfig> {

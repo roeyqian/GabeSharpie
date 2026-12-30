@@ -6,7 +6,7 @@ use tempfile::NamedTempFile;
 
 const V42: u64 = 0x10756442a;
 const HEADER: usize = 44;
-const BACKUP: &str = "GabeSharpie.v42.bak";
+pub(super) const BACKUP: &str = "GabeSharpie.v42.bak";
 
 fn path(dir: &Path, index: u8) -> PathBuf {
     dir.join(format!("appinfo_{index:02x}.vdf"))
@@ -61,6 +61,7 @@ impl Cache {
     pub(super) fn save(
         &mut self,
         dir: &Path,
+        backup_path: &Path,
         apps: &HashMap<u32, AppEntry>,
         ids: &[u32],
     ) -> Result<()> {
@@ -87,7 +88,7 @@ impl Cache {
         if changes.is_empty() {
             return Ok(());
         }
-        commit(dir, &changes, true)?;
+        commit(dir, &changes, Some(backup_path))?;
         for change in changes {
             self.files.insert(change.index, change.after);
         }
@@ -329,11 +330,11 @@ fn check_current(dir: &Path, change: &Change) -> Result<()> {
     Ok(())
 }
 
-fn commit(dir: &Path, changes: &[Change], save_backup: bool) -> Result<()> {
+fn commit(dir: &Path, changes: &[Change], backup_path: Option<&Path>) -> Result<()> {
     for change in changes {
         check_current(dir, change)?;
     }
-    if save_backup {
+    if let Some(file) = backup_path {
         // A single backup describes exactly one save, including the expected post-save files.
         let mut backup = b"GS42".to_vec();
         for change in changes {
@@ -343,7 +344,7 @@ fn commit(dir: &Path, changes: &[Change], save_backup: bool) -> Result<()> {
             backup.extend(&change.before);
         }
         backup.extend(crc32fast::hash(&backup).to_le_bytes());
-        replace(&dir.join(BACKUP), &backup)?;
+        replace(file, &backup)?;
     }
     for (i, change) in changes.iter().enumerate() {
         if let Err(error) = check_current(dir, change)
@@ -367,9 +368,8 @@ fn commit(dir: &Path, changes: &[Change], save_backup: bool) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn undo(dir: &Path) -> Result<()> {
-    let file = dir.join(BACKUP);
-    let bytes = fs::read(&file).with_context(|| format!("reading {}", file.display()))?;
+pub(super) fn undo(dir: &Path, file: &Path) -> Result<()> {
+    let bytes = fs::read(file).with_context(|| format!("reading {}", file.display()))?;
     ensure!(
         bytes.starts_with(b"GS42") && bytes.len() > 8,
         "invalid AppInfo backup"
@@ -408,7 +408,7 @@ pub(super) fn undo(dir: &Path) -> Result<()> {
             after,
         });
     }
-    commit(dir, &changes, false)
+    commit(dir, &changes, None)
 }
 
 #[cfg(test)]
@@ -455,7 +455,8 @@ mod tests {
         for i in 0..3 {
             fs::write(path(dir, i), fixture(i))?;
         }
-        let mut service = AppInfoService::load(dir)?;
+        let backups = dir.join("backups");
+        let mut service = AppInfoService::load(dir, &backups)?;
         for id in [100, 101] {
             service
                 .appinfo
@@ -466,6 +467,8 @@ mod tests {
         assert_eq!(fs::read(path(dir, 0))?, fixture(0));
         fs::write(path(dir, 1), fixture(1))?;
         service.save_modified_apps(&[100, 101])?;
+        assert!(backups.join(BACKUP).is_file());
+        assert!(!dir.join(BACKUP).exists());
         service.reload()?;
         assert_eq!(
             service.appinfo.get_string_path(101, &["new"]).as_deref(),
@@ -481,6 +484,9 @@ mod tests {
         for i in 0..3 {
             assert_eq!(fs::read(path(dir, i))?, fixture(i));
         }
+        fs::rename(backups.join(BACKUP), dir.join(BACKUP))?;
+        service.undo_from_backup()?;
+        assert_eq!(fs::read(backups.join(BACKUP))?, fs::read(dir.join(BACKUP))?);
         Ok(())
     }
 
@@ -505,6 +511,7 @@ mod tests {
             }
         }
         paths.appinfo_path = tmp.path().into();
+        paths.backup_dir = tmp.path().join("backups");
         paths.modifications_path = tmp.path().join("modifications.json");
         let mut state = crate::state::AppState::new(paths)?;
         let originals = state.appinfo_service.shards.as_ref().unwrap().files.clone();

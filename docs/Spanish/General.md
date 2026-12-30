@@ -61,7 +61,7 @@ cargo test --workspace --locked
 
 ## Archivos de ejecución
 
-Las rutas relativas parten del directorio del ejecutable. Las ubicaciones de Steam y de los datos del usuario se indican por separado.
+`config/` y `backups/` están en `%LOCALAPPDATA%\RoeyQian\GabeSharpie\`. Las copias se agrupan por el hash de la ruta de caché de Steam. `lang.toml` y `assets/` permanecen junto al ejecutable. Si falta un archivo, se copia de la ubicación anterior al iniciar (configuración) o al deshacer (copias de seguridad). Se conservan los originales.
 
 | Ruta | Finalidad |
 | --- | --- |
@@ -71,7 +71,7 @@ Las rutas relativas parten del directorio del ejecutable. Las ubicaciones de Ste
 | `assets/lang/en.json`, `assets/lang/zh.json` | Valores predeterminados de idioma leídos al iniciar |
 | `%LOCALAPPDATA%\RoeyQian\GabeSharpie\modifications.json` | Metadatos originales y modificados registrados al guardar en Steam y reaplicados al iniciar |
 | `<directorio de Steam>\appcache\appinfo.vdf` | Archivo de metadatos de Steam |
-| `<directorio de Steam>\appcache\appinfo.vdf.bak` | Copia anterior al último guardado |
+| `backups/<hash>/appinfo.vdf.bak`, `backups/<hash>/GabeSharpie.v42.bak` | Copia anterior al último guardado |
 | `%LOCALAPPDATA%\RoeyQian\GabeSharpie\logs\startup.log` | Registro acumulativo de errores fatales |
 | `%TEMP%\GabeSharpie\startup.log` | Registro alternativo si no se puede escribir en el principal |
 
@@ -114,7 +114,7 @@ Las instantáneas se emparejan por ID y solo afectan a los ID presentes en los d
 | Resultado inesperado al cargar una instantánea | Ejecuta `Load from Steam` y luego `Load from Local`; revisa los ID y la antigüedad de la instantánea antes de guardar |
 | Error al guardar | Cierra Steam y comprueba permisos y espacio en disco |
 | No cambia la fecha | Introduce una fecha válida en formato `YYYY-MM-DD` |
-| Error al deshacer | Comprueba que exista un `appinfo.vdf.bak` legible junto al archivo de Steam |
+| Error al deshacer | Comprueba la copia correspondiente en `backups/` dentro de Local AppData |
 | Error fatal al iniciar o ejecutar | Consulta el error completo y la ruta del registro en el diálogo; el proceso termina con un código distinto de cero. Si fallan ambos registros, el diálogo muestra los errores de escritura |
 
 ## Licencia

@@ -58,13 +58,14 @@ pub struct AppEntry {
 
 pub struct AppInfoService {
     path: PathBuf,
+    backup_dir: PathBuf,
     shards: Option<shard::Cache>,
     pub appinfo: AppInfo,
 }
 
 impl AppInfoService {
-    pub fn load(path: impl AsRef<Path>) -> Result<Self> {
-        let path = path.as_ref().to_path_buf();
+    pub fn load(path: &Path, backup_dir: &Path) -> Result<Self> {
+        let path = path.to_path_buf();
         let (appinfo, shards) = if path.is_dir() {
             let (info, cache) = shard::Cache::load(&path)?;
             (info, Some(cache))
@@ -73,13 +74,14 @@ impl AppInfoService {
         };
         Ok(Self {
             path,
+            backup_dir: backup_dir.to_owned(),
             appinfo,
             shards,
         })
     }
 
     pub fn reload(&mut self) -> Result<()> {
-        *self = Self::load(&self.path)?;
+        *self = Self::load(&self.path, &self.backup_dir)?;
         Ok(())
     }
 
@@ -88,10 +90,14 @@ impl AppInfoService {
             return Ok(());
         }
         self.check_steam_closed()?;
+        fs::create_dir_all(&self.backup_dir)
+            .with_context(|| format!("creating {}", self.backup_dir.display()))?;
+        let backup_path = self.backup_path();
         if let Some(cache) = &mut self.shards {
-            return cache.save(&self.path, &self.appinfo.apps, modified_ids);
+            return cache.save(&self.path, &backup_path, &self.appinfo.apps, modified_ids);
         }
-        self.create_backup()?;
+        fs::copy(&self.path, &backup_path)
+            .with_context(|| format!("failed creating backup {}", backup_path.display()))?;
         for id in modified_ids {
             self.appinfo.update_app(*id)?;
         }
@@ -100,21 +106,20 @@ impl AppInfoService {
 
     pub fn undo_from_backup(&mut self) -> Result<()> {
         self.check_steam_closed()?;
+        let backup_path = self.backup_path();
+        let old_backup = if self.shards.is_some() {
+            self.path.join(shard::BACKUP)
+        } else {
+            self.path.with_extension("vdf.bak")
+        };
+        crate::config::import_if_missing(&old_backup, &backup_path)?;
         if self.shards.is_some() {
-            shard::undo(&self.path)?;
+            shard::undo(&self.path, &backup_path)?;
             return self.reload();
         }
-        let backup_path = self.backup_path();
         fs::copy(&backup_path, &self.path)
             .with_context(|| format!("failed restoring backup from {}", backup_path.display()))?;
         self.reload()
-    }
-
-    fn create_backup(&self) -> Result<()> {
-        let backup_path = self.backup_path();
-        fs::copy(&self.path, &backup_path)
-            .with_context(|| format!("failed creating backup {}", backup_path.display()))?;
-        Ok(())
     }
 
     fn check_steam_closed(&self) -> Result<()> {
@@ -142,7 +147,11 @@ impl AppInfoService {
     }
 
     fn backup_path(&self) -> PathBuf {
-        Path::new(&format!("{}.bak", self.path.to_string_lossy())).to_path_buf()
+        self.backup_dir.join(if self.shards.is_some() {
+            shard::BACKUP
+        } else {
+            "appinfo.vdf.bak"
+        })
     }
 }
 
@@ -573,11 +582,14 @@ fn legacy_round_trip() -> Result<()> {
             bytes.extend([0; 4]);
         }
         fs::write(&path, &bytes)?;
-        let mut service = AppInfoService::load(&path)?;
+        let backups = tmp.path().join("backups");
+        let mut service = AppInfoService::load(&path, &backups)?;
         service
             .appinfo
             .set_string_path(42, &["name"], "Game".into())?;
         service.save_modified_apps(&[42])?;
+        assert_eq!(fs::read(backups.join("appinfo.vdf.bak"))?, bytes);
+        assert!(!tmp.path().join("appinfo.vdf.bak").exists());
         service.reload()?;
         assert_eq!(
             service.appinfo.get_string_path(42, &["name"]).as_deref(),

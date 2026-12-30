@@ -51,7 +51,7 @@ Paths below are relative to `crates/core/`.
 
 Use Windows with the Rust toolchain and `cargo` installed. Gabe Sharpie detects Steam's v42 shards (`appcache/appinfo/appinfo_XX.vdf`) first, then the legacy v40/v41 `appcache/appinfo.vdf`. Run commands from the workspace root.
 
-Exit Steam before saving or undoing. For v42, only changed shards are replaced. `appcache/appinfo/GabeSharpie.v42.bak` stores the previous contents of those shards for one undo. If Steam has updated a target shard, the operation stops to protect its changes. Imports that alter indexed fields such as app type or release state are rejected.
+Exit Steam before saving or undoing. Backups are stored in `%LOCALAPPDATA%\RoeyQian\GabeSharpie\backups\<cache-path-hash>\` as `appinfo.vdf.bak` (v40/v41) or `GabeSharpie.v42.bak` (v42). Undo imports a previous Steam-side backup if the corresponding local backup is missing. For v42, only changed shards are replaced and retained for one undo. If Steam has updated a target shard, the operation stops to protect its changes. Imports that alter indexed fields such as app type or release state are rejected.
 
 ```powershell
 cargo run --release
@@ -72,7 +72,7 @@ cargo build --release
 
 The executable is written to `target/release/GabeSharpie.exe`. You can also use `cargo run -p app --release` to select the entry crate explicitly.
 
-The build compiles the interface and embeds the icon; it does not copy runtime language files or generate configuration. For distribution, copy `crates/core/assets/lang/` to `assets/lang/` beside the executable. Development builds can fall back to the core crate's source assets directory. At startup, the application creates missing `config/base.toml`, `config/steam.toml`, and `lang.toml` beside the executable. See the language guides for file details and snapshot workflows.
+The build compiles the interface and embeds the icon; it does not copy runtime language files or generate configuration. For distribution, copy `crates/core/assets/lang/` to `assets/lang/` beside the executable. Development builds can fall back to the core crate's source assets directory. `lang.toml` stays beside the executable. Startup initializes `base.toml` and `steam.toml` in `%LOCALAPPDATA%\RoeyQian\GabeSharpie\config\`, copying missing files from the old `config/` beside the executable when available. Original files are left intact.
 
 #### Checks
 

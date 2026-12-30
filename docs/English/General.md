@@ -61,7 +61,7 @@ cargo test --workspace --locked
 
 ## Runtime Files
 
-Relative paths below are based on the executable directory. Steam and user data locations are indicated separately.
+`config/` and `backups/` are relative to `%LOCALAPPDATA%\RoeyQian\GabeSharpie\`. Backups are grouped by Steam cache path hash. `lang.toml` and `assets/` remain beside the executable. Missing files are copied from the old locations at startup (configuration) or on Undo (backups). Originals are preserved.
 
 | Path | Purpose |
 | --- | --- |
@@ -71,7 +71,7 @@ Relative paths below are based on the executable directory. Steam and user data 
 | `assets/lang/en.json`, `assets/lang/zh.json` | Language defaults read at startup |
 | `%LOCALAPPDATA%\RoeyQian\GabeSharpie\modifications.json` | Original/modified metadata recorded when saving to Steam and reapplied at startup |
 | `<Steam directory>\appcache\appinfo.vdf` | Source Steam application metadata |
-| `<Steam directory>\appcache\appinfo.vdf.bak` | Backup from before the latest save |
+| `backups/<hash>/appinfo.vdf.bak`, `backups/<hash>/GabeSharpie.v42.bak` | Backup from before the latest save (legacy or v42) |
 | `%LOCALAPPDATA%\RoeyQian\GabeSharpie\logs\startup.log` | Appended fatal error log |
 | `%TEMP%\GabeSharpie\startup.log` | Fallback when the primary log cannot be written |
 
@@ -114,7 +114,7 @@ Snapshots match applications by ID and only affect IDs present in the current da
 | Unexpected snapshot results | Run `Load from Steam`, then `Load from Local`; check IDs and snapshot age before saving |
 | Save fails | Close Steam and check file permissions and disk space |
 | Date does not change | Enter a valid `YYYY-MM-DD` date |
-| Undo fails | Check for a readable `appinfo.vdf.bak` beside the Steam file |
+| Undo fails | Check the corresponding backup under `backups/` in Local AppData |
 | Fatal startup or runtime error | Read the dialog's full error and log path; the process exits with a nonzero status. If both log locations fail, the dialog reports the write errors |
 
 ## License

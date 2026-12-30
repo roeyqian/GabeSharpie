@@ -44,7 +44,7 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(paths: AppPaths) -> Result<Self> {
-        let appinfo_service = AppInfoService::load(&paths.appinfo_path)?;
+        let appinfo_service = AppInfoService::load(&paths.appinfo_path, &paths.backup_dir)?;
         let mut state = Self {
             paths,
             appinfo_service,
